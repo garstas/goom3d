@@ -51,19 +51,34 @@ func (scr *Sdl2) renderBuffer() error {
 	if err != nil {
 		return err
 	}
+
+	// Direct pixel access
+	pixels := surface.Pixels()
+	pitch := surface.Pitch
+	format := surface.Format
+
 	for y, row := range scr.buffer {
 		for x, color := range row {
 			if color == 0 {
 				continue
 			}
-			err = surface.FillRect(&sdl.Rect{
-				X: int32(x * scr.pixelScale),
-				Y: int32(y * scr.pixelScale),
-				W: int32(scr.pixelScale),
-				H: int32(scr.pixelScale),
-			}, color)
-			if err != nil {
-				return err
+
+			// Render pixels: pixelScale x pixelScale
+			for py := 0; py < scr.pixelScale; py++ {
+				for px := 0; px < scr.pixelScale; px++ {
+					screenX := x*scr.pixelScale + px
+					screenY := y*scr.pixelScale + py
+
+					if screenX < int(surface.W) && screenY < int(surface.H) {
+						offset := screenY*int(pitch) + screenX*int(format.BytesPerPixel)
+
+						// Write pixels into memory (RGBA формат)
+						pixels[offset] = byte(color & 0xFF)           // B
+						pixels[offset+1] = byte((color >> 8) & 0xFF)  // G
+						pixels[offset+2] = byte((color >> 16) & 0xFF) // R
+						pixels[offset+3] = byte((color >> 24) & 0xFF) // A
+					}
+				}
 			}
 		}
 	}
@@ -99,9 +114,10 @@ func (scr *Sdl2) Clear() error {
 		return err
 	}
 
-	scr.buffer = make([][]uint32, scr.Height()+1)
 	for i := range scr.buffer {
-		scr.buffer[i] = make([]uint32, scr.Width()+1)
+		for j := range scr.buffer[i] {
+			scr.buffer[i][j] = 0
+		}
 	}
 
 	return err
